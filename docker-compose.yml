@@ -1,0 +1,13 @@
+services:
+  kunren:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      DB_FILE: /app/data/kunren.db
+    volumes:
+      - kunren-data:/app/data
+volumes:
+  kunren-data:

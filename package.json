@@ -1,0 +1,19 @@
+{
+  "name": "kunren",
+  "version": "1.0.0",
+  "description": "Plateforme des bataillons de Konoha pour le RP Zenkai : cours, entraînements, repérage, candidatures, tests écrits et mobilisation.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server.js",
+    "demo": "node --disable-warning=ExperimentalWarning server.js --demo",
+    "test": "node --disable-warning=ExperimentalWarning --test test/api.test.js",
+    "check": "node --check server.js && node --disable-warning=ExperimentalWarning -e \"require('./src/db')\""
+  },
+  "keywords": ["naruto", "rp", "roleplay", "zenkai", "nanos-world", "discord", "sqlite"],
+  "license": "MIT",
+  "engines": { "node": ">=22.13" },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

@@ -1,0 +1,1 @@
+{ "name": "Kunren", "short_name": "Kunren", "start_url": "/", "display": "standalone", "background_color": "#07211b", "theme_color": "#07211b", "icons": [{ "src": "/img/favicon.svg", "sizes": "any", "type": "image/svg+xml" }] }
