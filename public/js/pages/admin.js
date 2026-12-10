@@ -5,13 +5,14 @@ import {
   onSubmit, options, on, tabs,
 } from '../lib.js';
 import { refreshMe } from '../app.js';
-import { battalionForm, announceForm } from './battalions.js';
+import { battalionForm, announceForm, deleteBattalion } from './battalions.js';
 
 const TABS = [
   { key: 'tableau', label: 'Tableau de bord', perm: 'stats.view' },
   { key: 'fiches', label: 'Fiches à valider', perm: 'user.manage' },
   { key: 'affectations', label: 'Affectations', perm: 'assignment.edit' },
   { key: 'bataillons', label: 'Bataillons', perm: 'battalion.admin' },
+  { key: 'categories', label: 'Catégories', perm: 'admin.site' },
   { key: 'reglages', label: 'Réglages', perm: 'admin.site' },
   { key: 'droits', label: 'Droits', perm: 'admin.site' },
   { key: 'clans', label: 'Clans', perm: 'user.manage' },
@@ -32,9 +33,12 @@ export async function render(main, { tab }) {
   const a = main.querySelector('#ann');
   if (a) a.onclick = () => announceForm(null);
   const box = main.querySelector('#tab');
-  const fns = { tableau: dashboard, fiches, affectations, bataillons, reglages, droits, clans, distinctions, journal, outils };
+  const fns = { tableau: dashboard, fiches, affectations, bataillons, categories, reglages, droits, clans, distinctions, journal, outils };
   await fns[cur.key](box);
 }
+
+// Remplace la zone par une copie vide : évite d'empiler les écouteurs `on()` à chaque rafraîchissement.
+function fresh(box) { const n = box.cloneNode(false); box.replaceWith(n); return n; }
 
 async function dashboard(box) {
   const s = await api('/admin/stats');
@@ -62,6 +66,7 @@ async function dashboard(box) {
 }
 
 async function fiches(box) {
+  box = fresh(box);
   const list = await api('/fiches');
   const s = state.meta.settings;
   mount(box, html`<p class="muted">Les visiteurs créent leur fiche (nom, clan, nature, voie). La validation donne l'accès ninja et déclenche l'affectation automatique au bataillon de base le moins rempli.</p>
@@ -100,31 +105,85 @@ async function affectations(box) {
 }
 
 async function bataillons(box) {
+  box = fresh(box);
   const list = await api('/battalions?all=1');
-  mount(box, html`<div class="row between"><p class="muted">Crée, renomme, fusionne ou ferme les bataillons sans toucher au code.</p><button class="btn primary" id="new">Créer un bataillon</button></div>
+  mount(box, html`<div class="row between"><p class="muted">Crée, modifie, fusionne, ferme ou supprime les bataillons sans toucher au code. Le bouton ✕ supprime définitivement.</p><button class="btn primary" id="new">Créer un bataillon</button></div>
     <div class="table-wrap"><table class="table"><thead><tr><th>Bataillon</th><th>Type</th><th>Membres</th><th>Chef</th><th>Visibilité</th><th>Statut</th><th></th></tr></thead>
     <tbody>${list.map((b) => html`<tr><td><a class="bat-tag" style="--c:${b.color}" href="#/bataillons/${b.id}">${b.name}</a></td><td>${b.kind === 'base' ? 'Base' : 'Spécialisé'}</td>
       <td>${b.members}${b.max_members ? '/' + b.max_members : ''}</td><td>${b.chief || '—'}</td><td class="small">${b.visibility}</td><td>${b.status === 'actif' ? pill('actif', 'ok') : pill(b.status)}</td>
-      <td><button class="btn small ghost" data-edit="${b.id}">Modifier</button></td></tr>`)}</tbody></table></div>`);
+      <td class="row nowrap"><button class="btn small ghost" data-edit="${b.id}">Modifier</button><button class="icon-btn" title="Supprimer" data-delb="${b.id}">✕</button></td></tr>`)}</tbody></table></div>`);
   box.querySelector('#new').onclick = () => battalionForm(null, () => bataillons(box));
   on(box, 'click', '[data-edit]', async (e, b) => battalionForm(await api(`/battalions/${b.dataset.edit}`), () => bataillons(box)));
+  on(box, 'click', '[data-delb]', (e, btn) => deleteBattalion(list.find((x) => String(x.id) === btn.dataset.delb), () => bataillons(box)));
+}
+
+async function categories(box, data) {
+  box = fresh(box);
+  const lists = data || await api('/admin/lists');
+  const val = (l, it) => (l.keyed ? it.key : it);
+  const lab = (l, it) => (l.keyed ? it.label : it);
+  mount(box, html`<p class="muted">Ajoute, renomme, réordonne ou supprime les éléments de chaque liste. Les changements s'appliquent tout de suite sur tout le site.
+    Renommer un grade, une nature ou une voie met aussi à jour les fiches qui l'utilisent.</p>
+    <div class="lists-grid">${lists.map((l) => html`<section class="card list-card" data-list="${l.key}">
+      <header class="card-head"><h2>${l.label}</h2><span class="muted small">${l.items.length} élément(s)</span></header>
+      <p class="muted small">${l.help}</p>
+      <ul class="list-items">${l.items.map((it, i) => html`<li data-value="${val(l, it)}">
+        <span class="order"><button type="button" class="icon-btn" data-up title="Monter" ${i === 0 ? raw('disabled') : ''}>↑</button><button type="button" class="icon-btn" data-down title="Descendre" ${i === l.items.length - 1 ? raw('disabled') : ''}>↓</button></span>
+        ${l.icons ? html`<input class="ico" data-f="icon" value="${it.icon || ''}" maxlength="4" aria-label="Icône">` : ''}
+        <input class="grow" data-f="label" value="${lab(l, it)}" maxlength="60" aria-label="Nom">
+        ${l.target ? html`<label class="check small" title="Ajoute le suivi d'une cible (en fuite, capturée…)"><input type="checkbox" data-f="target" ${it.target ? raw('checked') : ''}><span>Cible</span></label>` : ''}
+        <span class="pill small" title="Fiches, cours ou opérations qui utilisent cet élément">${l.usage[val(l, it)] || 0}</span>
+        <button type="button" class="icon-btn ok-btn" data-save title="Enregistrer le nom">✓</button>
+        <button type="button" class="icon-btn" data-del title="Supprimer">✕</button></li>`)}</ul>
+      <form class="row add-item" data-add>${l.icons ? html`<input class="ico" name="icon" placeholder="◆" maxlength="4">` : ''}<input name="label" class="grow" placeholder="Nouvel élément…" maxlength="60" required>
+        ${l.target ? html`<label class="check small"><input type="checkbox" name="target"><span>Cible</span></label>` : ''}<button class="btn primary small" type="submit">Ajouter</button></form>
+    </section>`)}</div>`);
+  const done = async (r, msg) => { if (!r) return; toast(msg); await refreshMe(); categories(box, r); };
+  const ctx = (el) => { const card = el.closest('[data-list]'); const l = lists.find((x) => x.key === card.dataset.list); const li = el.closest('li'); return { l, li, value: li && li.dataset.value }; };
+  on(box, 'submit', '[data-add]', async (e, f) => {
+    e.preventDefault(); const { l } = ctx(f);
+    const body = { label: f.label.value, icon: f.icon ? f.icon.value : undefined, target: f.target ? f.target.checked : undefined };
+    done(await api(`/admin/lists/${l.key}`, { method: 'POST', body }).catch(fail), 'Élément ajouté');
+  });
+  on(box, 'click', '[data-save]', async (e, b) => {
+    const { l, li, value } = ctx(b); const q = (k) => li.querySelector(`[data-f=${k}]`);
+    const body = { value, label: q('label').value };
+    if (q('icon')) body.icon = q('icon').value;
+    if (q('target')) body.target = q('target').checked;
+    done(await api(`/admin/lists/${l.key}`, { method: 'PATCH', body }).catch(fail), 'Enregistré');
+  });
+  const move = async (b, dir) => {
+    const { l, value } = ctx(b); const vals = l.items.map((it) => val(l, it)); const i = vals.indexOf(value); const j = i + dir;
+    if (j < 0 || j >= vals.length) return;
+    [vals[i], vals[j]] = [vals[j], vals[i]];
+    done(await api(`/admin/lists/${l.key}/order`, { method: 'PUT', body: { values: vals } }).catch(fail), 'Ordre enregistré');
+  };
+  on(box, 'click', '[data-up]', (e, b) => move(b, -1));
+  on(box, 'click', '[data-down]', (e, b) => move(b, 1));
+  on(box, 'click', '[data-del]', async (e, b) => {
+    const { l, value } = ctx(b); const it = l.items.find((x) => val(l, x) === value); const used = l.usage[value] || 0;
+    if (!used) {
+      if (await confirmBox(`Supprimer « ${lab(l, it)} » de la liste ${l.label} ? Personne ne l'utilise pour l'instant.`, { danger: true, ok: 'Supprimer' })) done(await api(`/admin/lists/${l.key}/delete`, { method: 'POST', body: { value } }).catch(fail), 'Supprimé');
+      return;
+    }
+    const others = l.items.filter((x) => val(l, x) !== value);
+    const m = modal(`Supprimer « ${lab(l, it)} »`, html`<form class="form" id="rf">
+      <p><b>${used}</b> fiche(s), cours ou opération(s) utilisent encore cet élément. Choisis par quoi le remplacer partout.</p>
+      <label class="field"><span>Remplacer par</span><select name="replace" ${l.keyed ? raw('required') : ''}>${l.keyed ? '' : html`<option value="">(rien, laisser vide)</option>`}${options(others.map((x) => val(l, x)), '', { label: (v) => lab(l, others.find((x) => val(l, x) === v)) })}</select></label>
+      <div class="actions"><button class="btn ghost" type="button" data-close>Annuler</button><button class="btn danger" type="submit">Remplacer et supprimer</button></div></form>`);
+    onSubmit(m.el.querySelector('#rf'), async (d) => { const r = await api(`/admin/lists/${l.key}/delete`, { method: 'POST', body: { value, replace: d.replace || null } }); m.close(); done(r, 'Supprimé et remplacé'); });
+  });
 }
 
 async function reglages(box) {
   const s = await api('/admin/settings');
-  const list = (k) => (s[k] || []).join(', ');
   mount(box, html`<form class="form" id="sf">
     <section class="card"><h2>Identité</h2><div class="grid-2">
       <label class="field"><span>Nom du site</span><input name="siteName" value="${s.siteName}"></label>
       <label class="field"><span>Village</span><input name="village" value="${s.village}"></label></div>
       <label class="field"><span>Texte d'accueil</span><textarea name="welcomeText" rows="2">${s.welcomeText}</textarea></label></section>
-    <section class="card mt"><h2>Univers RP</h2><p class="muted small">Listes séparées par des virgules, de la plus basse à la plus haute pour les grades et les notes.</p>
-      <label class="field"><span>Grades</span><input name="grades" value="${list('grades')}"></label>
-      <div class="grid-2"><label class="field"><span>Natures de chakra</span><input name="chakraNatures" value="${list('chakraNatures')}"></label>
-      <label class="field"><span>Deuxième nature à partir du grade</span><select name="secondNatureMinGrade">${options(s.grades, s.secondNatureMinGrade)}</select></label></div>
-      <label class="field"><span>Voies</span><input name="paths" value="${list('paths')}"></label>
-      <label class="field"><span>Spécialités</span><input name="specialties" value="${list('specialties')}"></label>
-      <label class="field"><span>Échelle de notes des évaluations</span><input name="evalScale" value="${list('evalScale')}"></label></section>
+    <section class="card mt"><h2>Univers RP</h2><p class="muted small">Les grades, natures, voies, spécialités, notes, catégories de cours et types d'opération se gèrent dans l'onglet <a href="#/admin/categories">Catégories</a>.</p>
+      <label class="field"><span>Deuxième nature de chakra à partir du grade</span><select name="secondNatureMinGrade">${options(s.grades, s.secondNatureMinGrade)}</select></label></section>
     <section class="card mt"><h2>Règles des bataillons</h2><div class="grid-3">
       <label class="field"><span>Affectation automatique</span><select name="autoAssignRule">${options(['equilibre', 'manuel'], s.autoAssignRule, { label: (k) => (k === 'equilibre' ? 'Répartition équilibrée' : 'Manuelle uniquement') })}</select></label>
       <label class="field"><span>Bataillons spécialisés max. par ninja</span><input type="number" name="maxSpecialPerNinja" data-num min="0" value="${s.maxSpecialPerNinja}"></label>
@@ -144,7 +203,6 @@ async function reglages(box) {
   onSubmit(box.querySelector('#sf'), async (d) => {
     d.xpBonusByNote = Object.fromEntries(box.querySelector('#bonus').value.split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x[0] && x[1]).map(([k, v]) => [k, Number(v)]));
     await api('/admin/settings', { method: 'PUT', body: d }); await refreshMe(); toast('Réglages enregistrés');
-    location.hash = '#/admin/reglages';
   });
 }
 
@@ -159,23 +217,25 @@ async function droits(box) {
     e.preventDefault();
     const m = {};
     for (const r of roles) if (r.key !== 'admin') m[r.key] = [...box.querySelectorAll(`[data-role="${r.key}"]:checked`)].map((c) => c.dataset.perm);
-    try { await api('/admin/permissions', { method: 'PUT', body: { matrix: m } }); await refreshMe(); toast('Droits enregistrés'); location.hash = '#/admin/droits'; } catch (err) { fail(err); }
+    try { await api('/admin/permissions', { method: 'PUT', body: { matrix: m } }); await refreshMe(); toast('Droits enregistrés'); } catch (err) { fail(err); }
   });
 }
 
 async function clans(box) {
+  box = fresh(box);
   const list = state.meta.clans;
   mount(box, html`<form class="form row wrap" id="cf"><input name="name" placeholder="Nom du clan" required maxlength="60"><input name="gifts" placeholder="Dons héréditaires / Kekkei Genkai" class="grow"><button class="btn primary" type="submit">Ajouter</button></form>
     <div class="table-wrap mt"><table class="table"><thead><tr><th>Clan</th><th>Dons héréditaires</th><th></th></tr></thead>
     <tbody>${list.map((c) => html`<tr data-id="${c.id}"><td><input data-f="name" value="${c.name}"></td><td><input data-f="gifts" value="${c.gifts || ''}" class="grow"></td>
       <td class="row nowrap"><button class="btn small ghost" data-save="${c.id}">Enregistrer</button><button class="icon-btn" data-del="${c.id}">✕</button></td></tr>`)}</tbody></table></div>`);
-  const reload = async () => { await refreshMe(); location.hash = '#/admin/clans'; };
+  const reload = async () => { await refreshMe(); clans(box); };
   onSubmit(box.querySelector('#cf'), async (d) => { await api('/admin/clans', { method: 'POST', body: d }); toast('Clan ajouté'); reload(); });
   on(box, 'click', '[data-save]', async (e, b) => { const tr = b.closest('tr'); await api(`/admin/clans/${b.dataset.save}`, { method: 'PUT', body: { name: tr.querySelector('[data-f=name]').value, gifts: tr.querySelector('[data-f=gifts]').value } }).catch(fail); toast('Enregistré'); });
   on(box, 'click', '[data-del]', async (e, b) => { if (await confirmBox('Supprimer ce clan ? Les fiches liées n\'auront plus de clan.', { danger: true })) { await api(`/admin/clans/${b.dataset.del}`, { method: 'DELETE' }).catch(fail); reload(); } });
 }
 
 async function distinctions(box) {
+  box = fresh(box);
   const list = await api('/badges');
   const RULE = { '': 'Remise manuelle', presences: 'Nombre de présences', xp: 'XP atteinte', operations: 'Opérations terminées' };
   mount(box, html`<div class="row between"><p class="muted">Les distinctions automatiques se débloquent seules. Les autres se remettent depuis la fiche d'un ninja.</p>

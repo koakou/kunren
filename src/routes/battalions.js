@@ -134,6 +134,25 @@ router.post('/battalions/:id/close', needPerm('battalion.admin'), h((req, res) =
   res.json({ ok: true });
 }));
 
+// Suppression définitive. Pour garder l'historique, préférer « Fermer ».
+// Le nom exact du bataillon est exigé en confirmation. Les membres d'un bataillon
+// de base sont réaffectés automatiquement avant la suppression.
+router.delete('/battalions/:id', needPerm('battalion.admin'), h((req, res) => {
+  const b = get('SELECT * FROM battalions WHERE id = ?', Number(req.params.id));
+  if (!b) throw new HttpError(404, 'Bataillon introuvable');
+  if (String(req.body.confirm || '').trim() !== b.name) throw new HttpError(400, `Pour confirmer, écris exactement le nom du bataillon : ${b.name}`);
+  const members = core.battalionMembers(b.id);
+  tx(() => {
+    run("UPDATE assignments SET end_at = datetime('now'), end_reason = 'Suppression du bataillon' WHERE battalion_id = ? AND end_at IS NULL", b.id);
+    run('UPDATE battalions SET merged_into = NULL WHERE merged_into = ?', b.id);
+    run('DELETE FROM battalions WHERE id = ?', b.id);
+    if (b.kind === 'base') for (const m of members) core.autoAssignBase(m, req.user);
+  });
+  if (members.length) core.notify(members, `Le ${b.name} a été dissous`, 'Ton affectation à ce bataillon est terminée.', '#/fiche');
+  core.audit(req.user, 'bataillon supprimé', b.name, `${members.length} membre(s) au moment de la suppression`);
+  res.json({ ok: true, members: members.length });
+}));
+
 router.post('/battalions/:id/merge', needPerm('battalion.admin'), h((req, res) => {
   const from = get('SELECT * FROM battalions WHERE id = ?', Number(req.params.id));
   const into = get('SELECT * FROM battalions WHERE id = ?', int(req.body.into, { required: true, name: 'Bataillon cible' }));

@@ -1,10 +1,9 @@
 // Opérations : guerre, capture, missions. Mobilisation en un clic, rotations, présences, compte rendu.
 import {
-  api, state, html, mount, can, fmtDateTime, toLocalInput, status, pill, empty, nl2br, avatar, toast, fail, modal, confirmBox,
-  onSubmit, options, checks, userPicker, on, STATUS_LABEL,
+  api, state, html, raw, mount, can, fmtDateTime, toLocalInput, status, pill, empty, nl2br, avatar, toast, fail, modal, confirmBox,
+  onSubmit, options, checks, userPicker, on, STATUS_LABEL, opKinds, opKind, opLabel,
 } from '../lib.js';
 
-const KIND = { guerre: '⚔ Guerre', capture: '⛓ Capture', mission: '🗺 Mission' };
 
 export async function list(main) {
   const ops = await api('/operations');
@@ -12,9 +11,9 @@ export async function list(main) {
   const active = ops.filter((o) => ['planifiee', 'en_cours'].includes(o.status));
   const past = ops.filter((o) => !['planifiee', 'en_cours'].includes(o.status));
   const row = (o) => html`<a class="op-card op-${o.kind} st-${o.status}" href="#/operations/${o.id}">
-    <div class="row between"><span class="pill">${KIND[o.kind]}</span>${status(o.status)}</div>
+    <div class="row between"><span class="pill">${opLabel(o.kind)}</span>${status(o.status)}</div>
     <h3>${o.name}</h3><p class="muted small">${fmtDateTime(o.starts_at)}${o.location ? ' · ' + o.location : ''}</p>
-    ${o.kind === 'capture' && o.target_name ? html`<p class="small">Cible : <b>${o.target_name}</b> ${o.target_status ? status(o.target_status) : ''}</p>` : ''}
+    ${opKind(o.kind).target && o.target_name ? html`<p class="small">Cible : <b>${o.target_name}</b> ${o.target_status ? status(o.target_status) : ''}</p>` : ''}
     <div class="tags">${o.battalions.map((b) => html`<span class="bat-tag" style="--c:${b.color}">${b.name}</span>`)}</div>
     <p class="small">${o.counts.total || 0} mobilisé(s) · ✔ ${o.counts.present || 0} · ✕ ${o.counts.absent || 0} · ? ${o.counts.pending || 0}${o.my_response ? html` · moi : ${status(o.my_response)}` : ''}</p></a>`;
   mount(main, html`<section class="page">
@@ -32,16 +31,18 @@ async function opForm(o, done) {
   const rot = o ? [] : await api('/rotation');
   const m = modal(o ? 'Modifier l\'opération' : 'Déclarer une opération', html`<form class="form" id="of">
     <div class="grid-2">
-      <label class="field"><span>Type</span><select name="kind" id="of-kind">${options(Object.keys(KIND), o ? o.kind : 'guerre', { label: (k) => KIND[k] })}</select></label>
+      <label class="field"><span>Type</span><select name="kind" id="of-kind">${options(opKinds().map((k) => k.key), o ? o.kind : (opKinds()[0] || {}).key, { label: opLabel })}</select></label>
       <label class="field"><span>Nom</span><input name="name" required maxlength="120" value="${o ? o.name : ''}"></label>
       <label class="field"><span>Date et heure</span><input type="datetime-local" name="starts_at" value="${toLocalInput(o ? o.starts_at : Date.now() + 864e5)}"></label>
       <label class="field"><span>Lieu</span><input name="location" maxlength="120" value="${o ? o.location || '' : ''}"></label>
     </div>
     <label class="field"><span>Objectifs</span><textarea name="objectives" rows="3">${o ? o.objectives || '' : ''}</textarea></label>
-    <label class="field cap-only"><span>Cible (capture)</span><input name="target_name" maxlength="120" value="${o ? o.target_name || '' : ''}"></label>
+    <label class="field cap-only" ${opKind(o ? o.kind : (opKinds()[0] || {}).key).target ? '' : raw('style="display:none"')}><span>Cible à suivre</span><input name="target_name" maxlength="120" value="${o ? o.target_name || '' : ''}"></label>
     ${!o ? html`<fieldset class="field"><legend>Bataillons à mobiliser maintenant (triés du moins engagé au plus engagé)</legend>
       ${checks('battalion_ids', rot, [], { value: (b) => b.id, label: (b) => `${b.name} · ${b.members} membres · ${b.engagements} engagement(s)${b.active_ops ? ' · déjà engagé' : ''}` })}</fieldset>` : ''}
     <div class="actions"><button class="btn ghost" type="button" data-close>Annuler</button><button class="btn ${o ? 'primary' : 'danger'}" type="submit">${o ? 'Enregistrer' : 'Déclarer et mobiliser'}</button></div></form>`, { wide: true });
+  const kindSel = m.el.querySelector('#of-kind'); const cap = m.el.querySelector('.cap-only');
+  kindSel.addEventListener('change', () => { cap.style.display = opKind(kindSel.value).target ? '' : 'none'; });
   onSubmit(m.el.querySelector('#of'), async (d) => {
     if (d.battalion_ids) d.battalion_ids = d.battalion_ids.map(Number);
     if (o) { await api(`/operations/${o.id}`, { method: 'PATCH', body: d }); m.close(); toast('Opération mise à jour'); done && done(); return; }
@@ -60,8 +61,8 @@ export async function detail(main, { id }) {
   const open = ['planifiee', 'en_cours'].includes(o.status);
   mount(main, html`<section class="page">
     <a class="back" href="#/operations">← Opérations</a>
-    <header class="page-head op-head op-${o.kind}"><div><p class="eyebrow">${KIND[o.kind]} · déclarée par ${o.author || '—'}</p><h1>${o.name}</h1>
-      <p class="muted">${fmtDateTime(o.starts_at)}${o.location ? ' · ' + o.location : ''}</p><div class="row">${status(o.status)}${o.kind === 'capture' && o.target_status ? status(o.target_status) : ''}</div></div>
+    <header class="page-head op-head op-${o.kind}"><div><p class="eyebrow">${opLabel(o.kind)} · déclarée par ${o.author || '—'}</p><h1>${o.name}</h1>
+      <p class="muted">${fmtDateTime(o.starts_at)}${o.location ? ' · ' + o.location : ''}</p><div class="row">${status(o.status)}${opKind(o.kind).target && o.target_status ? status(o.target_status) : ''}</div></div>
       <div class="row wrap">
         ${o.my && open ? html`<button class="btn ${o.my.response === 'present' ? 'primary' : 'ghost'}" data-respond="present">Je serai présent</button><button class="btn ${o.my.response === 'absent' ? 'danger' : 'ghost'}" data-respond="absent">Absent</button>` : ''}
         ${manage ? html`<button class="btn ghost small" id="edit">Modifier</button>
@@ -72,7 +73,7 @@ export async function detail(main, { id }) {
       <div class="stat bad"><b>${c.absent}</b><small>absents</small></div><div class="stat"><b>${c.en_attente}</b><small>sans réponse</small></div></div>
     <div class="grid-2">
       <section class="card"><h2>Objectifs</h2><p>${nl2br(o.objectives || '—')}</p>
-        ${o.kind === 'capture' ? html`<h3>Cible</h3><p><b>${o.target_name || '—'}</b></p>${manage ? html`<div class="row wrap">${['en_fuite', 'localisee', 'capturee', 'ramenee', 'perdue'].map((s) => html`<button class="btn small ${o.target_status === s ? 'primary' : 'ghost'}" data-target="${s}">${STATUS_LABEL[s]}</button>`)}</div>` : ''}` : ''}
+        ${opKind(o.kind).target ? html`<h3>Cible</h3><p><b>${o.target_name || '—'}</b></p>${manage ? html`<div class="row wrap">${['en_fuite', 'localisee', 'capturee', 'ramenee', 'perdue'].map((s) => html`<button class="btn small ${o.target_status === s ? 'primary' : 'ghost'}" data-target="${s}">${STATUS_LABEL[s]}</button>`)}</div>` : ''}` : ''}
       </section>
       <section class="card"><header class="card-head"><h2>Bataillons engagés</h2></header>
         ${o.battalions.length ? html`<ul class="list">${o.battalions.map((b) => html`<li><a href="#/bataillons/${b.id}" class="bat-tag" style="--c:${b.color}">${b.name}</a>${manage && open ? html`<button class="icon-btn" title="Démobiliser" data-unmob="${b.id}">✕</button>` : ''}</li>`)}</ul>` : empty('Aucun bataillon mobilisé.')}

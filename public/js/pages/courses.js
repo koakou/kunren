@@ -1,10 +1,9 @@
 // Cours, séances, inscriptions, présences, évaluations et studio instructeur.
 import {
   api, state, html, raw, mount, can, isNinja, leads, fmtDate, fmtTime, fmtDateTime, toLocalInput, status, pill, empty, nl2br,
-  natures, noteChip, avatar, userLink, batTag, toast, fail, modal, confirmBox, onSubmit, options, checks, userPicker, on, tabs,
+  natures, noteChip, catLabel, courseCats, avatar, userLink, batTag, toast, fail, modal, confirmBox, onSubmit, options, checks, userPicker, on, tabs,
 } from '../lib.js';
 
-const CAT = { academie: 'Académie', cours: 'Cours', formation: 'Formation' };
 
 function eventCard(e) {
   const full = e.capacity && e.registered >= e.capacity;
@@ -12,7 +11,7 @@ function eventCard(e) {
     <div class="event-date"><b>${new Date(e.starts_at).getDate()}</b><span>${fmtDate(e.starts_at, { weekday: undefined, day: undefined, month: 'short' })}</span><small>${fmtTime(e.starts_at)}</small></div>
     <div class="event-body">
       <h3>${e.title}</h3>
-      <p class="muted small">${e.kind === 'entrainement' ? 'Entraînement' : CAT[e.category] || 'Cours'}${e.official === 0 ? ' communautaire' : ''} · ${e.instructor || '—'}${e.location ? ' · ' + e.location : ''}</p>
+      <p class="muted small">${e.kind === 'entrainement' ? 'Entraînement' : catLabel(e.category)}${e.official === 0 ? ' communautaire' : ''} · ${e.instructor || '—'}${e.location ? ' · ' + e.location : ''}</p>
       <div class="row wrap">${e.battalion ? pill(e.battalion) : ''}${e.chakra ? natures([e.chakra]) : ''}${e.specialty ? pill(e.specialty) : ''}
         ${e.my_status ? status(e.my_status) : full ? pill('Complet · liste d\'attente', 'warn') : ''}
         ${e.status !== 'prevu' ? status(e.status) : ''}</div>
@@ -35,7 +34,7 @@ export async function catalog(main, { query }) {
       ${canCreate ? html`<a class="btn primary" href="#/studio">Programmer une séance</a>` : ''}</header>
     ${tabs([{ key: 'seances', label: 'Séances à venir', href: '#/cours?vue=seances', count: events.length }, { key: 'catalogue', label: 'Catalogue', href: '#/cours?vue=catalogue', count: courses.length }], tab)}
     ${tab === 'seances' ? html`${filters}<div id="ev-list" class="event-list"></div>` : html`
-      <div class="filters"><label class="check"><input type="checkbox" id="f-rec"><span>Recommandés pour moi</span></label></div>
+      <div class="filters"><select id="f-cat"><option value="">Toutes les catégories</option>${options(courseCats().map((x) => x.key), '', { label: catLabel })}</select><label class="check"><input type="checkbox" id="f-rec"><span>Recommandés pour moi</span></label></div>
       <div class="course-grid" id="c-list"></div>`}
   </section>`);
   if (tab === 'seances') {
@@ -50,14 +49,16 @@ export async function catalog(main, { query }) {
   } else {
     const draw = () => {
       const rec = main.querySelector('#f-rec').checked;
-      const list = courses.filter((c) => !rec || c.recommended);
+      const cat = main.querySelector('#f-cat').value;
+      const list = courses.filter((c) => (!rec || c.recommended) && (!cat || c.category === cat));
       mount(main.querySelector('#c-list'), list.length ? html`${list.map((c) => html`<a class="course-card ${c.recommended ? 'rec' : ''}" href="#/cours/${c.id}">
-        <div class="row between"><span class="pill">${CAT[c.category]}</span>${c.official ? pill('Officiel', 'ok') : pill('Communautaire')}</div>
+        <div class="row between"><span class="pill">${catLabel(c.category)}</span>${c.official ? pill('Officiel', 'ok') : pill('Communautaire')}</div>
         <h3>${c.title}</h3><p class="muted small clamp">${c.description || ''}</p>
         <div class="row wrap">${c.chakra ? natures([c.chakra]) : ''}${c.specialty ? pill(c.specialty) : ''}${c.unlock_battalion ? pill('→ ' + c.unlock_battalion, 'accent') : ''}${c.grants_ninja ? pill('Donne l\'accès ninja', 'accent') : ''}</div>
         <p class="small muted">${c.upcoming} séance(s) à venir · ${c.graduates} diplômé(s)${c.completed ? ' · ✔ validé' : ''}${c.recommended ? ' · ★ recommandé' : ''}</p></a>`)}` : empty('Aucun cours.'));
     };
     main.querySelector('#f-rec').addEventListener('change', draw);
+    main.querySelector('#f-cat').addEventListener('change', draw);
     draw();
   }
 }
@@ -72,8 +73,8 @@ export async function course(main, { id }) {
   const canEdit = can('attendance.manage') || can('battalion.admin') || (state.me && c.created_by === state.me.id);
   mount(main, html`<section class="page">
     <a class="back" href="#/cours?vue=catalogue">← Catalogue</a>
-    <header class="page-head"><div><p class="eyebrow">${CAT[c.category]} · ${c.official ? 'Officiel' : 'Communautaire'}</p><h1>${c.title}</h1></div>
-      <div class="row">${canEdit ? html`<button class="btn ghost" id="edit">Modifier</button>` : ''}${can('event.create') ? html`<a class="btn primary" href="#/studio?cours=${c.id}">Programmer une séance</a>` : ''}</div></header>
+    <header class="page-head"><div><p class="eyebrow">${catLabel(c.category)} · ${c.official ? 'Officiel' : 'Communautaire'}</p><h1>${c.title}</h1></div>
+      <div class="row">${canEdit ? html`<button class="btn ghost" id="edit">Modifier</button><button class="btn ghost danger-text" id="del">Supprimer</button>` : ''}${can('event.create') ? html`<a class="btn primary" href="#/studio?cours=${c.id}">Programmer une séance</a>` : ''}</div></header>
     <div class="grid-2">
       <section class="card"><h2>Présentation</h2><p>${nl2br(c.description || 'Pas de description.')}</p>
         <dl class="dl">${c.chakra ? html`<dt>Nature</dt><dd>${natures([c.chakra])}</dd>` : ''}${c.specialty ? html`<dt>Spécialité</dt><dd>${c.specialty}</dd>` : ''}
@@ -87,6 +88,11 @@ export async function course(main, { id }) {
     </div></section>`);
   const ed = main.querySelector('#edit');
   if (ed) ed.onclick = () => courseForm(c, () => course(main, { id }));
+  const del = main.querySelector('#del');
+  if (del) del.onclick = async () => {
+    if (!(await confirmBox(`Supprimer « ${c.title} » du catalogue ? Les séances à venir sont annulées et les diplômes de ce cours sont effacés. Pour simplement le cacher, utilise plutôt « Modifier » et décoche « Visible dans le catalogue ».`, { danger: true, ok: 'Supprimer' }))) return;
+    if (await api(`/courses/${c.id}`, { method: 'DELETE' }).catch(fail)) { toast('Cours supprimé'); location.hash = '#/cours?vue=catalogue'; }
+  };
 }
 
 async function courseForm(c, done) {
@@ -96,7 +102,7 @@ async function courseForm(c, done) {
     <label class="field"><span>Titre</span><input name="title" required maxlength="120" value="${c ? c.title : ''}"></label>
     <label class="field"><span>Description</span><textarea name="description" rows="4">${c ? c.description || '' : ''}</textarea></label>
     <div class="grid-3">
-      <label class="field"><span>Catégorie</span><select name="category">${options(Object.keys(CAT), c ? c.category : 'cours', { label: (k) => CAT[k] })}</select></label>
+      <label class="field"><span>Catégorie</span><select name="category">${options(courseCats().map((x) => x.key), c ? c.category : (courseCats()[0] || {}).key, { label: catLabel })}</select></label>
       <label class="field"><span>Nature liée</span><select name="chakra">${options(s.chakraNatures, c && c.chakra, { empty: '—' })}</select></label>
       <label class="field"><span>Spécialité liée</span><select name="specialty">${options(s.specialties, c && c.specialty, { empty: '—' })}</select></label>
       <label class="field"><span>Grade minimum</span><select name="min_grade">${options(s.grades, c && c.min_grade, { empty: '—' })}</select></label>
@@ -133,7 +139,7 @@ export async function event(main, { id }) {
   mount(main, html`<section class="page">
     <a class="back" href="#/cours">← Cours</a>
     <header class="page-head"><div>
-      <p class="eyebrow">${e.kind === 'entrainement' ? 'Entraînement' : CAT[e.category] || 'Cours'}${e.official === 0 ? ' communautaire' : ''}${e.battalion ? ' · ' + e.battalion : ''}</p>
+      <p class="eyebrow">${e.kind === 'entrainement' ? 'Entraînement' : catLabel(e.category)}${e.official === 0 ? ' communautaire' : ''}${e.battalion ? ' · ' + e.battalion : ''}</p>
       <h1>${e.title}</h1>
       <p class="muted">${fmtDateTime(e.starts_at)} · ${e.duration_min} min${e.location ? ' · ' + e.location : ''} · Instructeur : ${e.instructor || '—'}</p>
       <div class="row wrap">${status(e.status)}${e.my_status ? status(e.my_status) : ''}${e.course_id ? html`<a class="pill accent" href="#/cours/${e.course_id}">Fiche du cours</a>` : ''}${e.unlock_battalion ? pill('Débloque : ' + e.unlock_battalion, 'accent') : ''}</div>
@@ -287,7 +293,7 @@ export async function studio(main, { query }) {
     <div class="grid-2 mt-l">
       <section class="card"><h2>Mes prochaines séances</h2>${up.length ? html`<div class="event-list compact">${up.map(eventCard)}</div>` : empty('Rien de programmé.')}</section>
       <section class="card"><h2>Catalogue ${can('attendance.manage') ? '' : '(mes cours)'}</h2>
-        ${myCourses.length ? html`<ul class="list">${myCourses.map((c) => html`<li><a href="#/cours/${c.id}"><b>${c.title}</b><small>${CAT[c.category]} · ${c.official ? 'officiel' : 'communautaire'}${c.active ? '' : ' · masqué'}</small></a><button class="btn small ghost" data-prog="${c.id}">Programmer</button></li>`)}</ul>` : empty('Tu n\'as pas encore créé de cours.')}</section>
+        ${myCourses.length ? html`<ul class="list">${myCourses.map((c) => html`<li><a href="#/cours/${c.id}"><b>${c.title}</b><small>${catLabel(c.category)} · ${c.official ? 'officiel' : 'communautaire'}${c.active ? '' : ' · masqué'}</small></a><button class="btn small ghost" data-prog="${c.id}">Programmer</button></li>`)}</ul>` : empty('Tu n\'as pas encore créé de cours.')}</section>
     </div>
     <section class="card mt-l"><h2>Historique</h2>${done.length ? html`<div class="event-list compact">${done.map(eventCard)}</div>` : empty('Aucune séance terminée.')}</section>
   </section>`);
@@ -298,4 +304,4 @@ export async function studio(main, { query }) {
   if (query.cours) eventForm({ courseId: query.cours });
 }
 
-export { eventCard, courseForm, CAT, avatar, isNinja, batTag };
+export { eventCard, courseForm, avatar, isNinja, batTag };

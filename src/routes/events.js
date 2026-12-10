@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const router = require('express').Router();
 const { all, get, run, tx, getSetting } = require('../db');
 const core = require('../core');
+const lists = require('../lists');
 const { h, needAuth, needPerm, str, int, oneOf, date, HttpError } = require('../http');
 
 // ── Catalogue de cours ─────────────────────────────────────────────────────
@@ -29,7 +30,7 @@ function readCourse(body, user) {
   const f = {
     title: str(body.title, { max: 120, required: true, name: 'Titre' }),
     description: str(body.description, { max: 4000 }),
-    category: oneOf(body.category || 'cours', ['academie', 'cours', 'formation'], 'Catégorie'),
+    category: oneOf(body.category || lists.keys('courseCategories')[0], lists.keys('courseCategories'), 'Catégorie'),
     official: core.can(user, 'event.official') ? (body.official === false || body.official === 0 ? 0 : 1) : 0,
     chakra: body.chakra || null, specialty: body.specialty || null,
     min_grade: body.min_grade || null, unlock_grade: body.unlock_grade || null,
@@ -59,6 +60,18 @@ router.patch('/courses/:id', needPerm('event.create'), h((req, res) => {
   const keys = Object.keys(f);
   run(`UPDATE courses SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...keys.map((k) => f[k]), c.id);
   core.audit(req.user, 'cours modifié', f.title);
+  res.json({ ok: true });
+}));
+
+router.delete('/courses/:id', needPerm('event.create'), h((req, res) => {
+  const c = get('SELECT * FROM courses WHERE id = ?', Number(req.params.id));
+  if (!c) throw new HttpError(404, 'Cours introuvable');
+  if (!canEditCourse(req.user, c)) throw new HttpError(403, 'Seul l\'auteur ou le staff peut le supprimer');
+  tx(() => {
+    run("UPDATE events SET status = 'annule' WHERE course_id = ? AND status = 'prevu' AND starts_at > ?", c.id, new Date().toISOString());
+    run('DELETE FROM courses WHERE id = ?', c.id);
+  });
+  core.audit(req.user, 'cours supprimé', c.title);
   res.json({ ok: true });
 }));
 

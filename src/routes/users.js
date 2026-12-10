@@ -6,7 +6,7 @@ const core = require('../core');
 const { ROLES, PERMS } = require('../perms');
 const { h, needAuth, needNinja, needPerm, str, int, HttpError } = require('../http');
 
-const PUBLIC_SETTINGS = ['siteName', 'village', 'grades', 'chakraNatures', 'specialties', 'paths', 'secondNatureMinGrade', 'evalScale', 'allowSelfRegister', 'maintenance', 'maintenanceMessage', 'welcomeText', 'testCorrector', 'maxSpecialPerNinja'];
+const PUBLIC_SETTINGS = ['siteName', 'village', 'grades', 'chakraNatures', 'specialties', 'paths', 'secondNatureMinGrade', 'evalScale', 'courseCategories', 'operationKinds', 'allowSelfRegister', 'maintenance', 'maintenanceMessage', 'welcomeText', 'testCorrector', 'maxSpecialPerNinja'];
 
 router.get('/meta', (req, res) => {
   const s = allSettings();

@@ -19,6 +19,19 @@ module.exports = {
   paths: ['Ninjutsu', 'Taijutsu', 'Genjutsu', 'Kenjutsu, lame simple', 'Kenjutsu, lame double', 'Kenjutsu, lame lourde'],
   specialties: ['Guérisseur', 'Ravageur', 'Soutien', 'Éclaireur', 'Tacticien', 'Capture', 'Barrière', 'Sensoriel', 'Fumigènes'],
 
+  // Catégories de cours et types d'opération (clé interne fixe + libellé modifiable).
+  // Ensuite, tout se gère dans Administration > Catégories, sans code.
+  courseCategories: [
+    { key: 'academie', label: 'Académie' },
+    { key: 'cours', label: 'Cours' },
+    { key: 'formation', label: 'Formation' },
+  ],
+  operationKinds: [
+    { key: 'guerre', label: 'Guerre', icon: '⚔' },
+    { key: 'capture', label: 'Capture', icon: '⛓', target: true },
+    { key: 'mission', label: 'Mission', icon: '🗺' },
+  ],
+
   // ⚠ À REMPLIR : échelle de notes des évaluations (de la plus basse à la plus haute)
   evalScale: ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'SS'],
 

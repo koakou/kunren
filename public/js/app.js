@@ -126,7 +126,10 @@ export async function refreshMe() { await loadMeta(); renderShell(); }
 
 function renderShell() {
   const app = document.getElementById('app');
+  const oldMain = document.getElementById('main');
   mount(app, layout());
+  // On garde la page en cours (et ses écouteurs) : seul le cadre (menu, profil) est redessiné.
+  if (oldMain) app.querySelector('#main').replaceWith(oldMain);
   app.querySelector('#menu-btn').onclick = () => document.body.classList.toggle('nav-open');
   app.querySelector('#theme-btn').onclick = () => {
     const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';

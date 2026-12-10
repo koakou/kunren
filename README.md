@@ -13,7 +13,7 @@ tests écrits, mobilisation de guerre et opérations de capture, avec un panel d
 ![SQLite](https://img.shields.io/badge/SQLite-intégré-0f80cc?logo=sqlite&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-4-black?logo=express)
 ![Discord](https://img.shields.io/badge/Connexion-Discord-5865f2?logo=discord&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-14%20passent-3fbf86)
+![Tests](https://img.shields.io/badge/tests-17%20passent-3fbf86)
 ![Licence](https://img.shields.io/badge/licence-MIT-f47c20)
 
 <img src="docs/screenshots/accueil.png" alt="Accueil de Kunren" width="900">
@@ -52,7 +52,7 @@ avec une rotation qui répartit la charge.
 |---|---|
 | **Comptes** | Identifiant + mot de passe et/ou **Discord OAuth2** (réservé aux membres du serveur), rôles Discord synchronisés vers le site |
 | **Fiche personnelle** | Nom, clan, grade (Genin → Kage), nature de chakra (2 à partir de TKJ), voie (Taijutsu, Kenjutsu lame simple/double/lourde…), Kekkei Genkai, histoire. Soumise puis **validée par un admin** |
-| **Bataillons** | 4 bataillons de base + spécialisés, créés/renommés/fusionnés/fermés depuis l'interface. Effectif max, chef, visibilité (publique, membres, confidentielle), conditions (grade, nature, cours) |
+| **Bataillons** | 4 bataillons de base + spécialisés, créés/renommés/fusionnés/fermés/**supprimés** depuis l'interface. Effectif max, chef, visibilité (publique, membres, confidentielle), conditions (grade, nature, cours) |
 | **Affectation** | **Automatique** au bataillon de base le moins rempli dès la validation, modifiable à tout moment par un admin, avec historique (qui, quand, pourquoi) et notification |
 | **Cours et entraînements** | Catalogue officiel ou communautaire, séances datées, **récurrence hebdomadaire**, places limitées, **liste d'attente** automatique, séances réservées aux membres |
 | **Évaluations** | Présences en un clic, **notes F → SS**, remarques, XP auto (bonus selon la note), validation du cours → éligibilité, promotion ou accès ninja |
@@ -61,7 +61,7 @@ avec une rotation qui répartit la charge.
 | **Opérations** | Guerre, capture (suivi de la cible), mission. **Mobilisation de bataillons entiers**, rotation suggérée, confirmations de présence, rôles et moyens (dons héréditaires), compte rendu, distinctions |
 | **Escouades** | Captures de drapeau et petites missions, rattachées à un bataillon ou mixtes |
 | **Vie du village** | Annonces générales/par bataillon, notifications dans le site, webhook Discord, calendrier mensuel + **abonnement .ics**, classement ninjas/bataillons/escouades, distinctions automatiques |
-| **Administration** | Tableau de bord, fiches à valider, **matrice des droits modifiable**, réglages de l'univers (grades, natures, voies, échelle de notes), clans, journal d'audit, exports CSV, sauvegardes, mode maintenance |
+| **Administration** | Tableau de bord, fiches à valider, **matrice des droits modifiable**, onglet **Catégories** pour gérer sans code grades, natures, voies, spécialités, notes, **catégories de cours** et **types d'opération** (ajout, renommage propagé aux fiches, ordre, suppression avec remplacement), clans, journal d'audit, exports CSV, sauvegardes, mode maintenance |
 
 ## Captures d'écran
 
@@ -74,6 +74,8 @@ avec une rotation qui répartit la charge.
 | ![Bataillons](docs/screenshots/bataillons.png) | ![Administration](docs/screenshots/administration.png) |
 | **Matrice des droits** | **Calendrier** |
 | ![Droits](docs/screenshots/droits.png) | ![Calendrier](docs/screenshots/calendrier.png) |
+| **Catégories modifiables sans code** | **Suppression d'un bataillon (confirmation par le nom)** |
+| ![Catégories](docs/screenshots/categories.png) | ![Suppression](docs/screenshots/suppression-bataillon.png) |
 | **Fiche ninja** | **Thème clair** |
 | ![Fiche](docs/screenshots/fiche.png) | ![Thème clair](docs/screenshots/bataillon-clair.png) |
 
@@ -120,8 +122,13 @@ L'onglet **Administration → Outils** affiche en direct ce qui reste à renseig
 | `ROLE_MAP` | Rôles Discord → rôles, bataillons, natures ou grades du site |
 | `DISCORD_WEBHOOK_URL` | Salon où partent annonces, nouveaux cours, rappels et mobilisations |
 
-Les grades, natures, voies, spécialités, l'échelle de notes, l'XP, la règle d'affectation, le correcteur des tests
-et le nombre maximal de bataillons spécialisés se règlent ensuite **sans toucher au code**, dans Administration → Réglages.
+Ensuite, presque tout se règle **sans toucher au code** :
+
+- **Administration → Catégories** : grades, natures de chakra, voies, spécialités, échelle de notes, catégories de cours,
+  types d'opération (avec ou sans suivi de cible). Renommer un élément met à jour toutes les fiches qui l'utilisent ;
+  supprimer un élément utilisé demande par quoi le remplacer.
+- **Administration → Bataillons** : créer, modifier, fusionner, fermer ou supprimer un bataillon.
+- **Administration → Réglages** : XP, règle d'affectation, correcteur des tests, nombre maximal de bataillons spécialisés, Discord, maintenance.
 
 ## Connexion Discord
 
@@ -205,6 +212,7 @@ kunren/
 │   ├── db.js              Schéma SQLite (node:sqlite), réglages, données initiales
 │   ├── perms.js           Rôles et permissions par défaut
 │   ├── core.js            Logique métier : sessions, droits, affectations, XP, notifications
+│   ├── lists.js           Listes modifiables sans code (onglet Catégories)
 │   ├── jobs.js            Rappels avant les séances, sauvegardes quotidiennes
 │   ├── demo.js            Données de démonstration
 │   └── routes/            auth, users, battalions, events, recruitment, operations, squads, comms, admin
@@ -229,10 +237,11 @@ Toutes les routes sont sous `/api` et renvoient du JSON. Les requêtes d'écritu
 |---|---|
 | Comptes | `POST /auth/register`, `POST /auth/login`, `GET /auth/discord`, `GET /me`, `PATCH /me`, `POST /me/fiche/submit` |
 | Ninjas | `GET /users`, `GET /users/:id`, `PATCH /users/:id`, `PUT /users/:id/roles`, `POST /users/:id/fiche`, `POST /users/:id/notes` |
-| Bataillons | `GET /battalions`, `POST /battalions`, `POST /battalions/:id/members`, `POST /battalions/:id/merge`, `POST /battalions/:id/close`, `GET /rotation` |
-| Cours | `GET /courses`, `GET /events`, `POST /events`, `POST /events/:id/register`, `PUT /events/:id/participants/:user`, `POST /events/:id/validate` |
+| Bataillons | `GET /battalions`, `POST /battalions`, `POST /battalions/:id/members`, `POST /battalions/:id/merge`, `POST /battalions/:id/close`, `DELETE /battalions/:id`, `GET /rotation` |
+| Cours | `GET /courses`, `DELETE /courses/:id`, `GET /events`, `POST /events`, `POST /events/:id/register`, `PUT /events/:id/participants/:user`, `POST /events/:id/validate` |
 | Recrutement | `GET/POST /scouting`, `POST /applications`, `POST /applications/:id/start`, `/submit`, `/grade`, `/decide`, `GET/POST /tests` |
 | Opérations | `GET/POST /operations`, `POST /operations/:id/mobilize`, `POST /operations/:id/respond` |
+| Catégories | `GET /admin/lists`, `POST /admin/lists/:liste`, `PATCH /admin/lists/:liste`, `POST /admin/lists/:liste/delete`, `PUT /admin/lists/:liste/order` |
 | Divers | `/squads`, `/announcements`, `/notifications`, `/leaderboard`, `/admin/*`, `GET /calendar/:token.ics` |
 
 ## Tests
@@ -241,7 +250,7 @@ Toutes les routes sont sous `/api` et renvoient du JSON. Les requêtes d'écritu
 npm test
 ```
 
-Les 14 tests rejouent les critères de validation du cahier des charges : un visiteur crée un compte et s'inscrit,
+Les 17 tests rejouent les critères de validation du cahier des charges : un visiteur crée un compte et s'inscrit,
 la liste d'attente avance, la fiche validée déclenche l'affectation équilibrée, chaque rôle ne voit que son panel,
 le parcours repérage → test → correction → bataillon spécialisé fonctionne, la mobilisation prévient tous les membres,
 et toutes les actions sensibles sont journalisées. Ils tournent aussi sur GitHub à chaque envoi (GitHub Actions).

@@ -4,6 +4,7 @@ const fs = require('fs');
 const router = require('express').Router();
 const { all, get, run, allSettings, setSetting, DEFAULT_SETTINGS, DB_FILE } = require('../db');
 const core = require('../core');
+const lists = require('../lists');
 const { ROLES, PERMS } = require('../perms');
 const { h, needPerm, str, int, HttpError } = require('../http');
 
@@ -46,6 +47,20 @@ router.post('/discord-test', needPerm('admin.site'), h(async (req, res) => {
   const ok = await core.discord('✅ Test du webhook Kunren', { title: 'Connexion réussie', description: 'Les annonces et mobilisations arriveront ici.' });
   res.json({ ok });
 }));
+
+// ── Listes et catégories (onglet « Catégories ») ────────────────────────────
+router.get('/lists', needPerm('admin.site'), h((req, res) => res.json(lists.overview())));
+const listDone = (req, res, name, action, detail) => { core.audit(req.user, `liste ${lists.DEFS[name].label}`, action, detail); res.json(lists.overview()); };
+router.post('/lists/:name', needPerm('admin.site'), h((req, res) => { lists.add(req.params.name, req.body); listDone(req, res, req.params.name, 'ajout', req.body.label); }));
+router.patch('/lists/:name', needPerm('admin.site'), h((req, res) => {
+  const r = lists.rename(req.params.name, req.body);
+  listDone(req, res, req.params.name, 'renommage', `${req.body.value} → ${req.body.label}${r.updated ? ` (${r.updated} donnée(s) mises à jour)` : ''}`);
+}));
+router.post('/lists/:name/delete', needPerm('admin.site'), h((req, res) => {
+  const r = lists.remove(req.params.name, req.body);
+  listDone(req, res, req.params.name, 'suppression', `${req.body.value}${req.body.replace ? ` remplacé par ${req.body.replace}` : ''}${r.updated ? ` (${r.updated} donnée(s))` : ''}`);
+}));
+router.put('/lists/:name/order', needPerm('admin.site'), h((req, res) => { lists.reorder(req.params.name, req.body.values); listDone(req, res, req.params.name, 'nouvel ordre'); }));
 
 // ── Matrice des droits (les cellules « selon réglage » du cahier des charges) ─
 router.get('/permissions', needPerm('admin.site'), h((req, res) => {

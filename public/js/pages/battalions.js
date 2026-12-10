@@ -52,6 +52,22 @@ export function applyForm(b, done) {
   });
 }
 
+/** Suppression définitive d'un bataillon, avec saisie du nom pour confirmer. */
+export function deleteBattalion(b, done) {
+  const m = modal(`Supprimer ${b.name}`, html`<form class="form" id="df">
+    <p>La suppression est <b>définitive</b> : l'historique des affectations, les candidatures, les tests et les annonces de ce bataillon sont effacés.
+    ${b.kind === 'base' ? 'Les membres actuels sont réaffectés automatiquement à un autre bataillon de base.' : 'Les membres actuels perdent simplement cette affectation.'}</p>
+    <p class="muted small">Pour garder l'historique, utilise plutôt « Fermer » (le bataillon reste consultable et peut être rouvert).</p>
+    <label class="field"><span>Écris <b>${b.name}</b> pour confirmer</span><input name="confirm" autocomplete="off" required></label>
+    <div class="actions"><button class="btn ghost" type="button" data-close>Annuler</button><button class="btn danger" type="submit" disabled>Supprimer définitivement</button></div></form>`);
+  const input = m.el.querySelector('[name=confirm]'); const btn = m.el.querySelector('[type=submit]');
+  input.addEventListener('input', () => { btn.disabled = input.value.trim() !== b.name; });
+  onSubmit(m.el.querySelector('#df'), async (d) => {
+    const r = await api(`/battalions/${b.id}`, { method: 'DELETE', body: { confirm: d.confirm } });
+    m.close(); toast(`${b.name} supprimé${r.members ? ` · ${r.members} membre(s) concerné(s)` : ''}`); await refreshMe(); done && done();
+  });
+}
+
 export async function battalionForm(b, done) {
   const s = state.meta.settings;
   const courses = await api('/courses');
@@ -94,7 +110,7 @@ export async function detail(main, { id }) {
         ${!b.is_member && b.kind === 'special' && state.me && isNinja() ? (b.pending_application ? pill('Dossier en cours', 'warn') : el && el.eligible ? html`<button class="btn primary" id="apply">Candidater</button>` : '') : ''}
         ${b.is_member && b.kind === 'special' ? html`<button class="btn ghost small" id="leave">Quitter</button>` : ''}
         ${b.can_manage ? html`<button class="btn ghost small" id="edit">Modifier</button>` : ''}
-        ${b.can_admin ? html`<button class="btn ghost small" id="merge">Fusionner</button><button class="btn ${b.status === 'actif' ? 'danger' : ''} small" id="close">${b.status === 'actif' ? 'Fermer' : 'Rouvrir'}</button>` : ''}
+        ${b.can_admin ? html`<button class="btn ghost small" id="merge">Fusionner</button><button class="btn ${b.status === 'actif' ? 'danger' : ''} small" id="close">${b.status === 'actif' ? 'Fermer' : 'Rouvrir'}</button><button class="btn ghost danger-text small" id="delb">Supprimer</button>` : ''}
       </div>
     </header>
     <div class="grid-2">
@@ -146,6 +162,7 @@ export async function detail(main, { id }) {
     if (reason === false) return;
     await api(`/battalions/${id}/close`, { method: 'POST', body: { reopen, reason } }).catch(fail); reload();
   };
+  if ($('#delb')) $('#delb').onclick = () => deleteBattalion(b, () => { location.hash = '#/bataillons'; });
   if ($('#merge')) $('#merge').onclick = async () => {
     const all = (await api('/battalions')).filter((x) => x.id !== b.id);
     const m = modal(`Fusionner ${b.name}`, html`<form class="form" id="gf"><p>Tous les membres, entraînements à venir et escouades seront transférés, puis ce bataillon sera fermé.</p>

@@ -217,6 +217,56 @@ test('bataillons dynamiques : création, effectif max, fusion, fermeture', async
   assert.equal(closed.data.status, 'ferme');
 });
 
+test('suppression d\'un bataillon sans code : confirmation par le nom, membres réaffectés', async () => {
+  const b = await admin.post('/battalions', { name: 'Bataillon éphémère', kind: 'base' });
+  assert.equal((await admin.post(`/battalions/${b.data.id}/members`, { user_id: ctx.v2.id, force: true })).status, 201);
+  assert.equal((await ctx.v1.del(`/battalions/${b.data.id}`, { confirm: 'Bataillon éphémère' })).status, 403, 'un ninja ne supprime pas');
+  assert.equal((await admin.del(`/battalions/${b.data.id}`, { confirm: 'mauvais nom' })).status, 400);
+  const ok = await admin.del(`/battalions/${b.data.id}`, { confirm: 'Bataillon éphémère' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal((await admin.get(`/battalions/${b.data.id}`)).status, 404);
+  const me = await ctx.v2.get('/me');
+  assert.ok(me.data.battalions.some((x) => x.kind === 'base'), 'membre réaffecté à un bataillon de base');
+});
+
+test('catégories sans code : ajout, renommage propagé, remplacement à la suppression', async () => {
+  // Nouvelle catégorie de cours, utilisée tout de suite
+  const add = await admin.post('/admin/lists/courseCategories', { label: 'Atelier clan' });
+  assert.equal(add.status, 200, JSON.stringify(add.data));
+  const cats = add.data.find((l) => l.key === 'courseCategories').items;
+  const atelier = cats.find((c) => c.label === 'Atelier clan');
+  assert.equal(atelier.key, 'atelier_clan');
+  const c = await admin.post('/courses', { title: 'Sceaux du clan', category: 'atelier_clan' });
+  assert.equal(c.status, 201, JSON.stringify(c.data));
+  assert.equal((await admin.post('/courses', { title: 'X', category: 'inconnue' })).status, 400);
+  // Une catégorie utilisée ne part pas sans remplacement
+  assert.equal((await admin.post('/admin/lists/courseCategories/delete', { value: 'atelier_clan' })).status, 409);
+  assert.equal((await admin.post('/admin/lists/courseCategories/delete', { value: 'atelier_clan', replace: 'cours' })).status, 200);
+  assert.equal((await admin.get('/courses?all=1')).data.find((x) => x.id === c.data.id).category, 'cours');
+  // Nouveau type d'opération avec suivi de cible
+  await admin.post('/admin/lists/operationKinds', { label: 'Escorte', icon: '🛡', target: true });
+  const op = await admin.post('/operations', { kind: 'escorte', name: 'Escorte du daimyo', target_name: 'Daimyo' });
+  assert.equal(op.status, 201, JSON.stringify(op.data));
+  assert.equal((await admin.get(`/operations/${op.data.id}`)).data.target_status, 'en_fuite');
+  // Renommer un grade met à jour les fiches
+  const before = (await ctx.v1.get('/me')).data.grade;
+  const r = await admin.patch('/admin/lists/grades', { value: before, label: before + ' (renommé)' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal((await ctx.v1.get('/me')).data.grade, before + ' (renommé)');
+  assert.ok((await admin.get('/meta')).data.settings.grades.includes(before + ' (renommé)'));
+  // Ordre
+  const g = (await admin.get('/admin/lists')).data.find((l) => l.key === 'evalScale').items;
+  const rev = [...g].reverse();
+  assert.deepEqual((await admin.put('/admin/lists/evalScale/order', { values: rev })).data.find((l) => l.key === 'evalScale').items, rev);
+  assert.equal((await ctx.v1.get('/admin/lists')).status, 403);
+});
+
+test('suppression d\'un cours par son auteur', async () => {
+  const c = await admin.post('/courses', { title: 'Cours à supprimer' });
+  assert.equal((await admin.del(`/courses/${c.data.id}`)).status, 200);
+  assert.ok(!(await admin.get('/courses?all=1')).data.some((x) => x.id === c.data.id));
+});
+
 test('escouades et annonces', async () => {
   const s = await ctx.inst.post('/squads', { name: 'Escouade test', purpose: 'Capture de drapeau' });
   assert.equal(s.status, 201);
@@ -229,7 +279,7 @@ test('escouades et annonces', async () => {
 test('toutes les actions sensibles sont dans le journal', async () => {
   const j = await admin.get('/admin/audit');
   const actions = new Set(j.data.map((x) => x.action));
-  for (const a of ['affectation', 'accès ninja', 'repérage', 'convocation', 'candidature acceptée', 'mobilisation', 'droits modifiés', 'fusion de bataillons']) {
+  for (const a of ['affectation', 'accès ninja', 'repérage', 'convocation', 'candidature acceptée', 'mobilisation', 'droits modifiés', 'fusion de bataillons', 'bataillon supprimé']) {
     assert.ok(actions.has(a), `action « ${a} » absente du journal`);
   }
 });

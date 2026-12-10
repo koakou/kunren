@@ -1,13 +1,14 @@
 // Opérations : guerre, capture, missions. Mobilisation de bataillons entiers, rotations,
 // confirmations de présence, compte rendu, distinctions.
 const router = require('express').Router();
-const { all, get, run, tx } = require('../db');
+const { all, get, run, tx, getSetting } = require('../db');
 const core = require('../core');
+const lists = require('../lists');
 const { rotation } = require('./battalions');
 const { h, needNinja, needPerm, str, int, oneOf, date, HttpError } = require('../http');
 
-const KINDS = ['guerre', 'capture', 'mission'];
 const STATUS = ['planifiee', 'en_cours', 'terminee', 'annulee'];
+const hasTarget = (kind) => (getSetting('operationKinds') || []).some((k) => k.key === kind && k.target);
 const TARGET = ['en_fuite', 'localisee', 'capturee', 'ramenee', 'perdue'];
 const staff = (u) => core.can(u, 'operation.manage');
 
@@ -47,7 +48,7 @@ router.get('/operations/:id', needNinja, h((req, res) => {
 
 function readOp(body, partial) {
   const f = {};
-  if (!partial || 'kind' in body) f.kind = oneOf(body.kind || 'guerre', KINDS, 'Type');
+  if (!partial || 'kind' in body) f.kind = oneOf(body.kind || lists.keys('operationKinds')[0], lists.keys('operationKinds'), 'Type');
   if (!partial || 'name' in body) f.name = str(body.name, { max: 120, required: true, name: 'Nom' });
   if (!partial || 'starts_at' in body) f.starts_at = date(body.starts_at, 'Date', false);
   if (!partial || 'location' in body) f.location = str(body.location, { max: 120 });
@@ -62,7 +63,7 @@ function readOp(body, partial) {
 
 router.post('/operations', needPerm('operation.manage'), h((req, res) => {
   const f = readOp(req.body, false);
-  if (f.kind === 'capture' && !f.target_status) f.target_status = 'en_fuite';
+  if (hasTarget(f.kind) && !f.target_status) f.target_status = 'en_fuite';
   const keys = Object.keys(f);
   const r = run(`INSERT INTO operations(${keys.join(',')}, created_by) VALUES (${keys.map(() => '?').join(',')}, ?)`, ...keys.map((k) => f[k]), req.user.id);
   core.audit(req.user, 'opération déclarée', f.name, f.kind);

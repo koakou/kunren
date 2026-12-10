@@ -1,6 +1,6 @@
 {
   "name": "kunren",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Plateforme des bataillons de Konoha pour le RP Zenkai : cours, entraînements, repérage, candidatures, tests écrits et mobilisation.",
   "main": "server.js",
   "scripts": {

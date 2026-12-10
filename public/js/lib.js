@@ -205,3 +205,10 @@ export function on(root, type, selector, fn) {
 export function tabs(items, active) {
   return html`<nav class="tabs" role="tablist">${items.filter(Boolean).map((t) => html`<a role="tab" href="${t.href}" class="${t.key === active ? 'on' : ''}" aria-selected="${t.key === active}">${t.label}${t.count ? html` <span class="count">${t.count}</span>` : ''}</a>`)}</nav>`;
 }
+
+// ── Listes modifiables dans Administration > Catégories ─────────────────
+export const courseCats = () => (state.meta && state.meta.settings.courseCategories) || [];
+export const catLabel = (k) => (courseCats().find((c) => c.key === k) || {}).label || k || 'Cours';
+export const opKinds = () => (state.meta && state.meta.settings.operationKinds) || [];
+export const opKind = (k) => opKinds().find((x) => x.key === k) || { key: k, label: k || '—', icon: '◆' };
+export const opLabel = (k) => { const x = opKind(k); return `${x.icon ? x.icon + ' ' : ''}${x.label}`; };

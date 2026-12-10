@@ -343,3 +343,22 @@ a.ninja-card:hover { text-decoration: none; border-color: var(--line2); }
   main { padding-top: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.btn.danger-text { color: var(--bad); }
+
+/* Onglet Catégories : listes modifiables sans code */
+.lists-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; margin-top: 12px; }
+.list-items { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.list-items li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
+.list-items li input.grow { min-width: 0; flex: 1; }
+.list-items .order { display: inline-flex; flex-direction: column; }
+.list-items .order .icon-btn { height: 16px; min-width: 22px; line-height: 14px; font-size: 11px; padding: 0 4px; border-radius: 5px; }
+.list-items .icon-btn[disabled] { opacity: .25; cursor: default; }
+.lists-grid input.ico { width: 3.2em; text-align: center; }
+.add-item { gap: 6px; margin-top: 10px; }
+.add-item input.grow { flex: 1; min-width: 0; }
+@media (max-width: 640px) { .lists-grid { grid-template-columns: 1fr; } .list-items li { flex-wrap: wrap; } }
+.list-items input { min-width: 0; }
+.list-items input.ico { flex: 0 0 3em; }
+.list-items .order .icon-btn { color: var(--text); }
+.list-items .btn.small { padding-inline: 10px; }
+.list-items .ok-btn { color: var(--ok, #3ecf8e); }

@@ -205,6 +205,8 @@ const DEFAULT_SETTINGS = {
   paths: cfg.paths,
   secondNatureMinGrade: cfg.secondNatureMinGrade,
   evalScale: cfg.evalScale,
+  courseCategories: cfg.courseCategories,
+  operationKinds: cfg.operationKinds,
   xpPerPresence: cfg.xpPerPresence,
   xpBonusByNote: cfg.xpBonusByNote,
   autoAssignRule: 'equilibre',       // equilibre | manuel
