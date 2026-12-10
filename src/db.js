@@ -179,6 +179,16 @@ CREATE TABLE IF NOT EXISTS audit (
 `;
 db.exec(SCHEMA);
 
+// ── Migrations ─────────────────────────────────────────────────────────────
+// Pour ajouter une colonne à une base qui existe déjà, ajoute une ligne ici.
+// Elle n'est appliquée que si la colonne manque, donc on peut relancer sans risque.
+// Exemple : addColumn('battalions', 'devise', 'TEXT');
+function addColumn(table, column, type) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+}
+void addColumn; // (aucune migration pour l'instant)
+
 // ── Helpers ────────────────────────────────────────────────────────────────
 const stmtCache = new Map();
 function prep(sql) {
